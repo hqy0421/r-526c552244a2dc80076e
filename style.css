@@ -775,6 +775,7 @@ summary:focus-visible,
   line-height: 1.4;
 }
 
+.pulse-list,
 .move-list {
   max-height: 120px;
   overflow-y: auto;

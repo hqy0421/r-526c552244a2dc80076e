@@ -41,6 +41,22 @@ function renderApproval(document, value) {
     }
     root.append(proofs)
   }
+  if (value.pushed?.length) {
+    const pushed = el(document, 'ul', {
+      className: 'decision-list',
+      attrs: { 'data-pushed-list': '' }
+    })
+    for (const card of value.pushed) {
+      const item = el(document, 'li', { attrs: { 'data-pushed': card.id } })
+      item.append(
+        el(document, 'span', { text: card.title + ' · ' + card.lane + ' · 须重新核样' }),
+        pill(document, '已推离视野', true),
+        action(document, 'locate-overflow', '定位', 'button small quiet', { 'data-item': card.id })
+      )
+      pushed.append(item)
+    }
+    root.append(pushed)
+  }
   root.append(action(document, 'receipt', '下载签样回执'))
   return root
 }

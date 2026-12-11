@@ -35,9 +35,11 @@ function oneRun(report) {
     geometry: {
       fields: ['card', 'lane', 'left', 'top', 'width', 'height', 'on-screen'],
       before: cardGeometry(measurements.beforeLayout.cards),
+      firstFrame: cardGeometry(measurements.firstLayout.cards),
       after: cardGeometry(measurements.afterLayout.cards),
       movement: measurements.movement
     },
+    settle: measurements.settle,
     frameSamples: measurements.marks
   }
 }

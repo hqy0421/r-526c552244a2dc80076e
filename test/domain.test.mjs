@@ -4,6 +4,7 @@ import { baseEdition, rapidRevisions, revisions } from '../samples/tidal.mjs'
 import { findCard, printText, readEdition } from '../src/manuscript/edition.mjs'
 import { editionDelta, prepareRevision } from '../src/manuscript/revision.mjs'
 import { reviewRoutes, transcription } from '../src/delivery/documents.mjs'
+import { pressCheck } from '../src/delivery/preflight.mjs'
 import { readerDifferences } from '../src/reader/controls.mjs'
 import { compareReports } from '../src/measure/compare.mjs'
 
@@ -92,4 +93,58 @@ test('comparison measures direct mutations and uses immediate write time as a ti
   })
   assert.equal(compareReports(report('incremental', 2, 3), report('rebuild', 6, 1)).mode, 'incremental')
   assert.equal(compareReports(report('incremental', 2, 3), report('rebuild', 2, 1)).mode, 'rebuild')
+})
+
+function foldReport({ visibleBefore, visibleAfter, settled }) {
+  return {
+    mode: 'incremental',
+    measurements: {
+      mutations: { added: 1, removed: 1, attributes: 0, text: 0 },
+      beforeLayout: { visible: visibleBefore },
+      afterLayout: { visible: visibleAfter },
+      settle: { settled, waitedFrames: 28, frameLimit: 600 }
+    }
+  }
+}
+
+test('press check rechecks previously visible cards and blocks delivery when they are pushed off-screen', () => {
+  const desk = { signoffs: new Map() }
+  const report = foldReport({
+    visibleBefore: ['stations', 'equipment', 'salinity', 'archive-map'],
+    visibleAfter: ['stations', 'equipment'],
+    settled: true
+  })
+  const result = pressCheck(desk, opening, report)
+  assert.equal(result.passed, false)
+  const pushed = result.pushed.map(item => item.id).sort()
+  assert.deepEqual(pushed, ['archive-map', 'salinity'])
+  const salinity = result.pushed.find(item => item.id === 'salinity')
+  assert.equal(salinity.title, '低位盐度')
+  assert.match(result.causes.map(cause => cause.text).join('\n'), /低位盐度/)
+  assert.ok(result.causes.every(cause => cause.category === '视野'))
+})
+
+test('press check passes the viewport recheck when no previously visible card leaves the view', () => {
+  const desk = { signoffs: new Map() }
+  const report = foldReport({
+    visibleBefore: ['stations', 'equipment'],
+    visibleAfter: ['stations', 'equipment'],
+    settled: true
+  })
+  const result = pressCheck(desk, opening, report)
+  assert.equal(result.passed, true)
+  assert.deepEqual(result.pushed, [])
+})
+
+test('press check requires a fresh sample when the record never settled', () => {
+  const desk = { signoffs: new Map() }
+  const report = foldReport({
+    visibleBefore: ['salinity'],
+    visibleAfter: ['salinity'],
+    settled: false
+  })
+  const result = pressCheck(desk, opening, report)
+  assert.equal(result.passed, false)
+  assert.ok(result.causes.some(cause =>
+    cause.category === '视野' && /版面稳定/.test(cause.text)))
 })

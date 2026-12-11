@@ -1,5 +1,5 @@
 import { captureReader, readerDifferences } from '../reader/controls.mjs'
-import { collectPulse, nextFrame, readLayout, readMovement } from './layout.mjs'
+import { readLayout, readMovement, sampleUntilSettled } from './layout.mjs'
 import { MutationSample } from './mutations.mjs'
 import { browserConditions } from './environment.mjs'
 
@@ -7,7 +7,6 @@ export class PressRecorder {
   constructor(board) {
     this.board = board
     this.observer = new MutationSample(board.surface)
-    this.window = board.document.defaultView
     this.active = false
   }
 
@@ -27,17 +26,14 @@ export class PressRecorder {
     const beforeReader = captureReader(this.board)
     const beforeLayout = readLayout(this.board)
     const beforeConditions = browserConditions(this.board)
-    const marks = [collectPulse(this.board, beforeLayout)]
     this.observer.start()
     const begun = performance.now()
     this.board.update(target, mode)
     const afterWrite = performance.now()
-    await nextFrame(this.window)
-    const first = readLayout(this.board)
-    marks.push(collectPulse(this.board, first))
-    await nextFrame(this.window)
-    const afterLayout = readLayout(this.board)
-    marks.push(collectPulse(this.board, afterLayout))
+    const observation = await sampleUntilSettled(this.board)
+    const marks = observation.marks
+    const first = observation.layouts[1] ?? observation.layouts[0]
+    const afterLayout = observation.layouts[observation.layouts.length - 1]
     const afterReader = captureReader(this.board)
     const afterConditions = browserConditions(this.board)
     const mutations = this.observer.close()
@@ -55,7 +51,13 @@ export class PressRecorder {
         firstMs: Math.round((first.at - begun) * 100) / 100,
         observedMs: Math.round((afterLayout.at - begun) * 100) / 100,
         beforeLayout,
+        firstLayout: first,
         afterLayout,
+        settle: {
+          settled: observation.settled,
+          waitedFrames: observation.waitedFrames,
+          frameLimit: observation.frameLimit
+        },
         movement: readMovement(beforeLayout, afterLayout)
       },
       continuity: {

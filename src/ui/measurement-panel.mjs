@@ -25,20 +25,31 @@ function metrics(document, values) {
 
 function timingSection(document, sample) {
   const group = section(document, '浏览器写入与采帧')
+  const settle = sample.settle
   group.append(metrics(document, [
     ['write', '同步写入', sample.writeMs, 'ms'],
     ['first', '首帧取样', sample.firstMs, 'ms'],
     ['duration', '观察窗口', sample.observedMs, 'ms'],
     ['frames', '更新后帧数', sample.marks.length - 1],
+    ['wait', '稳定等候帧数', settle.waitedFrames],
     ['extent', '纵向变化', sample.movement.extentDelta, 'px'],
     ['shift', '最大卡位变化', sample.movement.largestShift, 'px']
   ]))
+  if (!settle.settled) {
+    group.append(el(document, 'p', {
+      className: 'state warning',
+      attrs: { 'data-settle-timeout': '' },
+      text: '等候 ' + settle.frameLimit + ' 帧后版面仍在变化，记录停在观察上限，请重新核样。'
+    }))
+  }
   const pulses = el(document, 'ol', { className: 'pulse-list', attrs: { 'data-pulses': '' } })
   for (const [index, pulse] of sample.marks.entries()) {
+    const state = index === 0 ? '更新前' : '帧 ' + index
+    const wait = pulse.settled ? '已稳定' : '等候'
     pulses.append(el(document, 'li', {
-      text: (index === 0 ? '更新前' : '帧 ' + index) + ' · 高度 ' +
-        pulse.extent + ' px · 动画 ' + pulse.activeAnimations,
-      attrs: { 'data-pulse': index }
+      text: state + ' · 高度 ' + pulse.extent + ' px · 动画 ' +
+        pulse.activeAnimations + ' · ' + wait,
+      attrs: { 'data-pulse': index, 'data-settled': String(pulse.settled) }
     }))
   }
   group.append(pulses)

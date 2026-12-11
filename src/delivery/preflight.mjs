@@ -12,6 +12,16 @@ export function signoffList(desk, edition) {
   }))
 }
 
+function pushedOffScreen(report, known) {
+  if (!report) return []
+  const before = new Set(report.measurements.beforeLayout.visible)
+  const after = new Set(report.measurements.afterLayout.visible)
+  return [...before].filter(id => !after.has(id) && known.has(id)).map(id => {
+    const { card, lane } = known.get(id)
+    return { id, title: card.title, lane: lane.title }
+  })
+}
+
 export function pressCheck(desk, edition, report) {
   const causes = []
   const signoffs = signoffList(desk, edition)
@@ -23,15 +33,32 @@ export function pressCheck(desk, edition, report) {
     if (cost > limit) {
       causes.push({ category: '计量', text: '直接 DOM 改动 ' + cost + ' 超出限额 ' + limit + '。' })
     }
+    if (!report.measurements.settle.settled) {
+      causes.push({
+        category: '视野',
+        text: '更新实验记录未等到版面稳定（观察 ' +
+          report.measurements.settle.frameLimit + ' 帧后仍有变化），请重新核样后再交印。'
+      })
+    }
   }
+  const known = indexCards(edition)
   for (const item of signoffs) {
     if (!item.accepted) {
       causes.push({ category: '签核', text: item.title + ' 已移出印版，需撤回签核。' })
     }
   }
+  const pushed = pushedOffScreen(report, known)
+  for (const item of pushed) {
+    causes.push({
+      category: '视野',
+      text: '更新前可见的「' + item.title + '」（' + item.lane +
+        '）在版面稳定后被推离视野，受影响展签须重新核样。'
+    })
+  }
   return {
     causes,
     signoffs,
+    pushed,
     passed: causes.length === 0,
     revision: edition.revision
   }
